@@ -63,3 +63,9 @@ async def create_command(
 
     return CommandResponse(session_id=session_id,
                            status="intent_parsed", intent=intent)
+
+@router.post("/pipeline")
+async def run_full_pipeline(body: CommandRequest):
+    from services.orchestrator import run_pipeline
+    result = await run_pipeline(body.command)
+    return result
