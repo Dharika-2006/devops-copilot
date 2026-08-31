@@ -1,7 +1,7 @@
 // ============================================
-// App.jsx — Phase 1 + Phase 2
-// Full pipeline flow:
-// Command → Intent → Plan Review → Safety → Execute → Result
+// App.jsx — Phase 1 + Phase 2 + Phase 3
+// Phase 3 adds: Monitor tab with live metrics,
+// chaos panel, and auto-rollback alerts
 // ============================================
 
 import { useState } from 'react';
@@ -16,6 +16,9 @@ import LoadingState from './components/LoadingState';
 import ErrorState from './components/ErrorState';
 import TerminalInput from './components/TerminalInput';
 import SessionPanel from './components/SessionPanel';
+import MonitorDashboard from './components/MonitorDashboard';
+import ChaosPanel from './components/ChaosPanel';
+import RollbackAlert from './components/RollbackAlert';
 
 export default function App() {
   const {
@@ -25,9 +28,13 @@ export default function App() {
   } = useCommandSession();
 
   const [prefillValue, setPrefillValue] = useState(undefined);
+  const [activeTab, setActiveTab] = useState('commands'); // 'commands' | 'monitor'
+  const [monitorStatus, setMonitorStatus] = useState(null);
+  const [showRollbackAlert, setShowRollbackAlert] = useState(false);
 
   const handleHistorySelect = (command) => {
     setPrefillValue(command);
+    setActiveTab('commands');
     setTimeout(() => setPrefillValue(undefined), 100);
   };
 
@@ -36,6 +43,13 @@ export default function App() {
     if (command) {
       setPrefillValue(command);
       setTimeout(() => setPrefillValue(undefined), 100);
+    }
+  };
+
+  const handleMonitorStatusUpdate = (s) => {
+    setMonitorStatus(s);
+    if (s?.last_status === 'rolled_back') {
+      setShowRollbackAlert(true);
     }
   };
 
@@ -51,54 +65,97 @@ export default function App() {
 
         {/* CENTER: Main content */}
         <main style={styles.main}>
-          <div style={styles.content}>
 
-            {/* Loading / Executing */}
-            {isLoading && (
-              <LoadingState
-                command={currentCommand}
-                activeStep={activeStep}
-                label={status === STATUS.EXECUTING ? 'Executing pipeline...' : 'Analyzing command...'}
-              />
-            )}
-
-            {/* Error */}
-            {status === STATUS.ERROR && (
-              <ErrorState error={error} onRetry={handleRetry} />
-            )}
-
-            {/* Phase 1 result — intent parsed, show plan for review */}
-            {status === STATUS.INTENT_DONE && currentResult && (
-              <>
-                <IntentCard result={currentResult} />
-                <PlanDiff
-                  plan={getMockPlan(currentResult)}
-                  onApprove={approvePlan}
-                  onReject={rejectPlan}
-                />
-              </>
-            )}
-
-            {/* Phase 2 result — pipeline complete */}
-            {(status === STATUS.SUCCESS || status === STATUS.REJECTED) && pipelineResult && (
-              <>
-                <IntentCard result={{ session_id: pipelineResult.session_id, status: pipelineResult.outcome, intent: pipelineResult.intent, _rawCommand: currentCommand }} />
-                <SafetyCheck safety={pipelineResult.safety} />
-                <ExecutionResult result={pipelineResult} />
-              </>
-            )}
-
-            {/* Idle — no command yet */}
-            {status === STATUS.IDLE && <IntentCard result={null} />}
-
+          {/* Tab bar */}
+          <div style={styles.tabBar}>
+            <button
+              style={{ ...styles.tab, ...(activeTab === 'commands' ? styles.tabActive : {}) }}
+              onClick={() => setActiveTab('commands')}
+            >
+              ⌨ COMMANDS
+            </button>
+            <button
+              style={{ ...styles.tab, ...(activeTab === 'monitor' ? styles.tabActive : {}) }}
+              onClick={() => setActiveTab('monitor')}
+            >
+              📡 MONITOR
+              {monitorStatus?.last_status === 'rolled_back' && (
+                <span style={styles.alertDot} />
+              )}
+            </button>
           </div>
 
-          {/* Terminal input — always at bottom */}
-          <TerminalInput
-            onSubmit={runCommand}
-            isLoading={isLoading}
-            prefillValue={prefillValue}
-          />
+          {/* Commands Tab */}
+          {activeTab === 'commands' && (
+            <>
+              <div style={styles.content}>
+
+                {/* Rollback alert — shows on top if triggered */}
+                {showRollbackAlert && (
+                  <RollbackAlert
+                    monitorStatus={monitorStatus}
+                    onDismiss={() => setShowRollbackAlert(false)}
+                  />
+                )}
+
+                {isLoading && (
+                  <LoadingState
+                    command={currentCommand}
+                    activeStep={activeStep}
+                    label={status === STATUS.EXECUTING ? 'Executing pipeline...' : 'Analyzing command...'}
+                  />
+                )}
+
+                {status === STATUS.ERROR && (
+                  <ErrorState error={error} onRetry={handleRetry} />
+                )}
+
+                {status === STATUS.INTENT_DONE && currentResult && (
+                  <>
+                    <IntentCard result={currentResult} />
+                    <PlanDiff
+                      plan={getMockPlan(currentResult)}
+                      onApprove={approvePlan}
+                      onReject={rejectPlan}
+                    />
+                  </>
+                )}
+
+                {(status === STATUS.SUCCESS || status === STATUS.REJECTED) && pipelineResult && (
+                  <>
+                    <IntentCard result={{
+                      session_id: pipelineResult.session_id,
+                      status: pipelineResult.outcome,
+                      intent: pipelineResult.intent,
+                      _rawCommand: currentCommand,
+                    }} />
+                    <SafetyCheck safety={pipelineResult.safety} />
+                    <ExecutionResult result={pipelineResult} />
+                  </>
+                )}
+
+                {status === STATUS.IDLE && !showRollbackAlert && (
+                  <IntentCard result={null} />
+                )}
+
+              </div>
+
+              <TerminalInput
+                onSubmit={runCommand}
+                isLoading={isLoading}
+                prefillValue={prefillValue}
+              />
+            </>
+          )}
+
+          {/* Monitor Tab — Phase 3 */}
+          {activeTab === 'monitor' && (
+            <div style={styles.monitorContent}>
+              <MonitorDashboard onStatusUpdate={handleMonitorStatusUpdate} />
+              <ChaosPanel />
+            </div>
+          )}
+
         </main>
 
         {/* RIGHT: Session details */}
@@ -113,8 +170,6 @@ export default function App() {
   );
 }
 
-// Generate a mock plan from intent result for plan review screen
-// This will be replaced by real plan from /api/pipeline
 function getMockPlan(intentResult) {
   const intent = intentResult?.intent;
   if (!intent) return null;
@@ -136,5 +191,40 @@ const styles = {
   root: { display: 'flex', flexDirection: 'column', height: '100vh', width: '100vw', background: 'var(--bg-main)', overflow: 'hidden' },
   body: { display: 'flex', flex: 1, overflow: 'hidden' },
   main: { flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', borderRight: '1px solid var(--border)' },
+  tabBar: {
+    display: 'flex',
+    borderBottom: '1px solid var(--border)',
+    background: 'var(--bg-panel)',
+    flexShrink: 0,
+  },
+  tab: {
+    fontFamily: 'var(--font-mono)',
+    fontSize: '11px',
+    fontWeight: 600,
+    letterSpacing: '0.08em',
+    padding: '10px 20px',
+    background: 'transparent',
+    border: 'none',
+    color: 'var(--text-muted)',
+    cursor: 'pointer',
+    borderBottom: '2px solid transparent',
+    position: 'relative',
+    display: 'flex',
+    alignItems: 'center',
+    gap: '6px',
+  },
+  tabActive: {
+    color: 'var(--green)',
+    borderBottom: '2px solid var(--green)',
+  },
+  alertDot: {
+    width: '6px',
+    height: '6px',
+    borderRadius: '50%',
+    background: 'var(--yellow)',
+    display: 'inline-block',
+    animation: 'pulse 1s ease infinite',
+  },
   content: { flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column' },
+  monitorContent: { flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column' },
 };

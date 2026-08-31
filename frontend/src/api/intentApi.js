@@ -119,3 +119,41 @@ export async function checkHealth() {
     return { status: 'error', db: 'unreachable', redis: 'unreachable' };
   }
 }
+
+// ── Phase 3: Monitor Agent API ────────────────────────
+export async function startMonitor() {
+  const res = await fetch('/api/monitor/start', { method: 'POST' });
+  if (!res.ok) throw new Error(`Monitor start error ${res.status}`);
+  return res.json();
+}
+
+export async function stopMonitor() {
+  const res = await fetch('/api/monitor/stop', { method: 'POST' });
+  if (!res.ok) throw new Error(`Monitor stop error ${res.status}`);
+  return res.json();
+}
+
+export async function getMonitorStatus() {
+  const res = await fetch('/api/monitor/status');
+  if (!res.ok) throw new Error(`Monitor status error ${res.status}`);
+  return res.json();
+}
+
+export async function checkNow() {
+  const res = await fetch('/api/monitor/check', { method: 'POST' });
+  if (!res.ok) throw new Error(`Monitor check error ${res.status}`);
+  return res.json();
+}
+
+// ── Phase 3: Demo App (Chaos Test) ───────────────────
+export async function breakDemoApp() {
+  const res = await fetch('/demo/break');
+  if (!res.ok) throw new Error(`Break error ${res.status}`);
+  return res.json();
+}
+
+export async function fixDemoApp() {
+  const res = await fetch('/demo/fix');
+  if (!res.ok) throw new Error(`Fix error ${res.status}`);
+  return res.json();
+}
