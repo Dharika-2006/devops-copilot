@@ -14,6 +14,6 @@ class Settings(BaseSettings):
     monitor_error_rate_threshold: float = 5.0
 
     class Config:
-        env_file = "../.env"
+        env_file = "./.env"
 
 settings = Settings()
